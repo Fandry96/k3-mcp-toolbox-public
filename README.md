@@ -57,7 +57,7 @@ python antigravity-logicware/test_flash38.py
 | Server | Tools Exposed | Description |
 |---|---|---|
 | **`k3_mrl_memory.py`** | `mrl_search`, `mrl_search_books`, `mrl_search_skills`, `mrl_index_stats` | Local EmbeddingGemma 2 + Okapi BM25 RRF vector search with hot active index and lazy static archive loading. |
-| **`k3_agent_ops.py`** | `ops_kill_zombies`, `ops_check_ports`, `ops_free_port`, `ops_system_health` | Cross-platform process watchdog, port conflict scanner, and resource telemetry. |
+| **`k3_agent_ops.py`** | `ops_kill_zombies`, `ops_check_ports`, `ops_free_port`, `ops_system_health` | Windows process watchdog (PowerShell/CIM), port conflict scanner, and resource telemetry. |
 | **`k3_worktree_ops.py`** | `worktree_list`, `worktree_create`, `worktree_diff`, `worktree_cleanup`, `worktree_merge_and_cleanup` | Isolated git worktree manager with strict verify-command allowlists. |
 | **`k3_doc_intel.py`** | `doc_extract_text`, `doc_chunk_and_embed`, `doc_search`, `doc_list_ingested` | PDF/DOCX extraction, boundary chunking, and `_RestrictedUnpickler` safety. |
 | **`k3_local_llm.py`** | `local_models_list`, `local_server_status`, `local_server_start`, `local_server_stop`, `local_embed`, `local_complete`, `local_model_download` | Local GGUF discovery and `llama-server` daemon lifecycle with VRAM guardrails. |

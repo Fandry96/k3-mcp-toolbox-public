@@ -6,7 +6,27 @@ on:
   pull_request:
 
 jobs:
-  test:
+  test-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        run: |
+          pip install -r k3-mcp-toolbox/requirements.txt
+          pip install -e antigravity-logicware
+      - name: Py-compile all modules
+        run: python -m compileall -q k3-mcp-toolbox antigravity-logicware
+      - name: Run MRL memory unit tests
+        run: python k3-mcp-toolbox/test_mrl_memory.py
+      - name: Run full MCP fleet integration tests (Windows)
+        run: python k3-mcp-toolbox/test_mcp_fleet.py
+      - name: Run logicware tests
+        run: python antigravity-logicware/test_flash38.py
+
+  test-ubuntu:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -18,10 +38,8 @@ jobs:
           pip install -r k3-mcp-toolbox/requirements.txt
           pip install -e antigravity-logicware
       - name: Py-compile all modules
-        run: python -m py_compile k3-mcp-toolbox/servers/*.py k3-mcp-toolbox/scripts/*.py k3-mcp-toolbox/test_*.py antigravity-logicware/test_flash38.py
+        run: python -m compileall -q k3-mcp-toolbox antigravity-logicware
       - name: Run MRL memory unit tests
         run: python k3-mcp-toolbox/test_mrl_memory.py
-      - name: Run MCP fleet tests
-        run: python k3-mcp-toolbox/test_mcp_fleet.py
       - name: Run logicware tests
         run: python antigravity-logicware/test_flash38.py
