@@ -3,9 +3,10 @@ import sys
 import warnings
 from pathlib import Path
 
-src_path = Path(__file__).resolve().parent / "src"
-if str(src_path) not in sys.path:
-    sys.path.insert(0, str(src_path))
+src_path = str(Path(__file__).resolve().parent / "src")
+sys.path[:] = [src_path] + [p for p in sys.path if p != src_path]
+if "antigravity" in sys.modules and not hasattr(sys.modules["antigravity"], "__path__"):
+    del sys.modules["antigravity"]
 
 from antigravity.flash38_primitives import (
     FlashConfig, ThinkingLevel, UpdateState, ToolDispatcher, UPDATE_TOOL_SCHEMA
