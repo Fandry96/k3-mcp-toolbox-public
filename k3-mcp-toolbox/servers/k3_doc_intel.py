@@ -54,14 +54,25 @@ def _safe_unpickle(file_path: Path) -> dict:
         return _RestrictedUnpickler(f).load()
 
 
+def _resolve_repo_root() -> Path:
+    env_root = os.environ.get("K3_ROOT", "").strip()
+    if env_root:
+        return Path(env_root).resolve()
+    curr = Path(__file__).resolve()
+    for p in curr.parents:
+        if (p / ".env.local").is_file() or (p / ".agents").is_dir():
+            return p
+    return curr.parents[3] if len(curr.parents) > 3 else Path.cwd()
+
+
 def _get_api_key() -> str:
     """Retrieves the Gemini API key from environment, .env.local, or Secret Manager."""
     key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
     if key:
         return key
-    env_path = r"c:\K3_Firehose\.env.local"
-    if os.path.exists(env_path):
-        with open(env_path, "r", encoding="utf-8") as f:
+    env_path = _resolve_repo_root() / ".env.local"
+    if env_path.is_file():
+        with env_path.open("r", encoding="utf-8") as f:
             for line in f:
                 line = line.strip()
                 if line.startswith("GEMINI_API_KEY=") or line.startswith("GOOGLE_API_KEY="):
@@ -69,7 +80,8 @@ def _get_api_key() -> str:
     try:
         from google.cloud import secretmanager
         client = secretmanager.SecretManagerServiceClient()
-        name = "projects/gen-lang-client-0778100894/secrets/GEMINI_API_KEY/versions/latest"
+        proj = os.environ.get("GCP_PROJECT_ID", "<YOUR_GCP_PROJECT>")
+        name = f"projects/{proj}/secrets/GEMINI_API_KEY/versions/latest"
         resp = client.access_secret_version(request={"name": name})
         return resp.payload.data.decode("utf-8").strip()
     except Exception:

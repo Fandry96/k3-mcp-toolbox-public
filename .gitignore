@@ -9,13 +9,14 @@ __pycache__/
 .env.*
 *.local
 
-# Large data and model caches
+# Large data, models, and native binaries
 *.pkl
 *.gguf
 *.bin
 *.bak
 *.zip
-k3-mcp-toolbox/src/llama_cpp_server/ggml-cuda.dll
-k3-mcp-toolbox/src/llama_cpp_server/ggml-vulkan.dll
-k3-mcp-toolbox/src/llama_cpp_server/cublas*.dll
-k3-mcp-toolbox/src/llama_cpp_server/cudart*.dll
+k3-mcp-toolbox/src/mrl*_index.meta.json
+k3-mcp-toolbox/embed_server.log
+k3-mcp-toolbox/src/llama_cpp_server/*.exe
+k3-mcp-toolbox/src/llama_cpp_server/*.dll
+k3-mcp-toolbox/src/llama_cpp_server/LICENSE-LLVM-OpenMP

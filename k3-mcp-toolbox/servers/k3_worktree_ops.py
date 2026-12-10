@@ -18,7 +18,7 @@ from mcp.server.fastmcp import FastMCP
 mcp = FastMCP("k3-worktree-ops")
 mcp._mcp_server.version = "1.0.0"
 
-DEFAULT_REPO = Path(os.environ.get("K3_ROOT", r"C:\K3_Firehose")).resolve()
+DEFAULT_REPO = Path(os.environ.get("K3_ROOT", Path.cwd())).resolve()
 WORKTREES_ROOT = Path.home() / ".gemini" / "antigravity" / "worktrees"
 
 ALLOWED_VERIFY_COMMANDS = frozenset({
@@ -64,7 +64,7 @@ def _resolve_repo(repo_path: Optional[str] = None) -> Path:
 def worktree_list(repo_path: Optional[str] = None) -> str:
     """List all active Git worktrees for a repository with directory paths, HEAD hashes, and checked-out branches. Use INSTEAD OF raw git worktree list shell commands when inspecting isolated subagent workspaces. Do NOT use for: listing remote branches or commit logs.
     Args:
-        repo_path: Root repo directory (default: C:\\K3_Firehose).
+        repo_path: Root repo directory (default: K3_ROOT env var or current working directory).
     """
     try:
         repo = _resolve_repo(repo_path)

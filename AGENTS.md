@@ -26,8 +26,9 @@ The following optimizations are **already merged into master**:
 
 ## Deployment Context
 
-- This repo is cloned into `K3_Firehose` at `c:\K3_Firehose\k3-mcp-toolbox-public\`
-- Used as an embedded module by K3 agents for semantic vector search and runtime ops
+- Designed to run standalone or embedded inside an agent workspace
+- Supports local RTX 5080 EmbeddingGemma 2 (`127.0.0.1:8082`, 768-dim) via `k3-mcp-toolbox/scripts/ensure_embed_server.py`
+- Active MRL index (`mrl_index.pkl`) + lazy secondary archive (`mrl_books_index.pkl`)
 - Secrets must NEVER be hardcoded — use environment variables or GCP Cloud Secret Manager
 
 ## Completed Milestones (September 2026)

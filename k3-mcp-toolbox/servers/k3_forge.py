@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """
 k3-forge — Antigravity Narrative Drafting & Prose Quality Gate MCP Server
-Wraps the Proto_book narrative engine for in-IDE interactive novel drafting.
+Wraps the StoryForge narrative engine for in-IDE interactive novel drafting.
 Exposes 8 tools for status, choreography, drafting, linting, revision, critique,
 sensory decomposition, and repetition scanning.
 """
@@ -19,24 +19,35 @@ from mcp.server.fastmcp import FastMCP
 
 # ── Dynamic Path Resolution (No hardcoded paths) ──────────────────────────────
 K3_ROOT = Path(os.environ.get("K3_ROOT", Path(__file__).resolve().parents[3])).resolve()
-PROTO_BOOK_DIR = Path(os.environ.get("PROTO_BOOK_DIR", K3_ROOT / "Proto_book")).resolve()
+_env_forge = os.environ.get("FORGE_WORKSPACE_DIR") or os.environ.get("FORGE_DIR")
+if _env_forge:
+    FORGE_DIR = Path(_env_forge).resolve()
+else:
+    _detected = next(
+        (d for d in K3_ROOT.iterdir() if d.is_dir() and (d / "forge" / "beat_engine.py").is_file()),
+        None,
+    ) if K3_ROOT.is_dir() else None
+    FORGE_DIR = _detected.resolve() if _detected else (K3_ROOT / "forge_workspace").resolve()
 
 # Fallback resolution in case of alternative clone roots
-if not PROTO_BOOK_DIR.exists():
+if not FORGE_DIR.exists():
     for parent_dir in Path(__file__).resolve().parents:
-        candidate = parent_dir / "Proto_book"
-        if candidate.exists():
-            PROTO_BOOK_DIR = candidate.resolve()
+        candidate = next(
+            (d for d in parent_dir.iterdir() if d.is_dir() and (d / "forge" / "beat_engine.py").is_file()),
+            None,
+        ) if parent_dir.is_dir() else None
+        if candidate is not None:
+            FORGE_DIR = candidate.resolve()
             K3_ROOT = parent_dir.resolve()
             break
 
-if str(PROTO_BOOK_DIR) not in sys.path:
-    sys.path.insert(0, str(PROTO_BOOK_DIR))
+if str(FORGE_DIR) not in sys.path:
+    sys.path.insert(0, str(FORGE_DIR))
 
 # Optional .env loading for API credentials
 try:
     from dotenv import load_dotenv
-    adk_env = PROTO_BOOK_DIR / "forge" / ".env"
+    adk_env = FORGE_DIR / "forge" / ".env"
     if adk_env.exists():
         load_dotenv(adk_env)
 except Exception:
@@ -51,7 +62,7 @@ if "forge.agent" not in sys.modules:
     _agent_stub.root_agent = None
     sys.modules["forge.agent"] = _agent_stub
 
-# ── Verified Proto_book ADK Imports ───────────────────────────────────────────
+# ── Verified StoryForge ADK Imports ─────────────────────────────────────────
 try:
     from forge.prose_linter import check_prose, lint_content, lint_score
     from forge.beat_engine import BeatEngine
@@ -79,7 +90,7 @@ mcp = FastMCP("k3-forge")
 mcp._mcp_server.version = "1.0.0"
 
 # ── Canonical Constants ───────────────────────────────────────────────────────
-PACING_PATH = PROTO_BOOK_DIR / ".agents" / "context" / "Manuscripts" / "pacing-structure.json"
+PACING_PATH = FORGE_DIR / ".agents" / "context" / "Manuscripts" / "pacing-structure.json"
 DEFAULT_SERIES = "hard-country"
 
 
@@ -91,7 +102,7 @@ def _resolve_series_dir(series_slug: Optional[str]) -> Path:
         slug = DEFAULT_SERIES
     if "/" in slug or "\\" in slug or ".." in slug:
         raise ValueError(f"Invalid series_slug '{slug}': path traversal or invalid characters detected")
-    base_dir = (PROTO_BOOK_DIR / "series").resolve()
+    base_dir = (FORGE_DIR / "series").resolve()
     resolved = (base_dir / slug).resolve()
     try:
         resolved.relative_to(base_dir)
@@ -255,10 +266,11 @@ def _resolve_draft_target(
 
     # Handle paths prefixed with known parent directories
     candidate: Optional[Path] = None
-    if clean.startswith("Proto_book/") or clean.startswith("Proto_book\\"):
-        candidate = (PROTO_BOOK_DIR.parent / clean).resolve()
+    _ws_prefix = FORGE_DIR.name
+    if clean.startswith(f"{_ws_prefix}/") or clean.startswith(f"{_ws_prefix}\\"):
+        candidate = (FORGE_DIR.parent / clean).resolve()
     elif clean.startswith("series/") or clean.startswith("series\\"):
-        candidate = (PROTO_BOOK_DIR / clean).resolve()
+        candidate = (FORGE_DIR / clean).resolve()
     elif clean.startswith("drafts/") or clean.startswith("drafts\\"):
         candidate = (drafts_dir.parent / clean).resolve()
 
@@ -571,7 +583,7 @@ def _compute_embedding(text: str) -> list[float]:
 
 @mcp.tool()
 def forge_status(series_slug: Optional[str] = "hard-country") -> str:
-    """Report active Proto_book series progress, current beat cursor, phase constraints, and per-draft word/lint scores. Use INSTEAD OF manual wc -w or directory globbing scripts when checking manuscript state in Proto_book. Do NOT use for: linting a single chapter in detail (use forge_lint).
+    """Report active StoryForge series progress, current beat cursor, phase constraints, and per-draft word/lint scores. Use INSTEAD OF manual wc -w or directory globbing scripts when checking manuscript state in the forge workspace. Do NOT use for: linting a single chapter in detail (use forge_lint).
     Args:
         series_slug: Series slug (default: 'hard-country').
     """
@@ -591,7 +603,7 @@ def forge_status(series_slug: Optional[str] = "hard-country") -> str:
                 pass
 
         series_title = config_data.get("title", slug.replace("-", " ").title())
-        author = config_data.get("author", "Tessa Kline")
+        author = config_data.get("author", "Author")
         genre = config_data.get("genre", "Contemporary Western Romance")
         target_words = config_data.get("target_words", 75000)
 
@@ -715,7 +727,7 @@ def forge_status(series_slug: Optional[str] = "hard-country") -> str:
 
 @mcp.tool()
 def forge_choreograph(beat_id: str, series_slug: Optional[str] = "hard-country") -> str:
-    """Generate an 8-15 step micro-beat physical blocking and emotional subtext table from pacing-structure.json. Use INSTEAD OF manual JSON parsing or freehand scene outlining before drafting a Proto_book beat. Do NOT use for: writing full chapter prose (use forge_draft).
+    """Generate an 8-15 step micro-beat physical blocking and emotional subtext table from pacing-structure.json. Use INSTEAD OF manual JSON parsing or freehand scene outlining before drafting a beat. Do NOT use for: writing full chapter prose (use forge_draft).
     Args:
         beat_id: Beat ID to choreograph (e.g. 'beat_06').
         series_slug: Series slug (default: 'hard-country').
@@ -855,7 +867,7 @@ def forge_draft(
     choreography: Optional[str] = None,
     series_slug: Optional[str] = "hard-country",
 ) -> str:
-    """Draft a novel scene through the Drafter -> Prose Linter -> Editorial Critic pipeline and save to series/{slug}/drafts/. Use INSTEAD OF write_to_file prose when drafting Proto_book chapters so voice and deny-lists are enforced. Do NOT use for: editing drafts (use forge_revise).
+    """Draft a novel scene through the Drafter -> Prose Linter -> Editorial Critic pipeline and save to series/{slug}/drafts/. Use INSTEAD OF write_to_file prose when drafting chapters so voice and deny-lists are enforced. Do NOT use for: editing drafts (use forge_revise).
     Args:
         beat_id: Beat ID to draft.
         pov: Character POV.
@@ -1148,7 +1160,7 @@ def forge_draft(
                         "location": loc_cand,
                         "time_of_day": tod_cand,
                         "word_count": actual_words,
-                        "source_file": str(out_path.relative_to(PROTO_BOOK_DIR)),
+                        "source_file": str(out_path.relative_to(FORGE_DIR)),
                         "session_id": "k3-forge-draft",
                     },
                     embedding=embedding_vec,
@@ -1159,7 +1171,7 @@ def forge_draft(
 
         # Critic Quality Gate — genuine evaluation against 4-axis benchmarks
         critic_system = (
-            "You are the senior editorial critic for the Proto_book narrative engine. "
+            "You are the senior editorial critic for the StoryForge narrative engine. "
             "Evaluate this drafted novel scene against pacing, voice calibration, tension floor, and continuity. "
             "Output scores on a 1-10 scale formatted as:\n"
             "Pacing: <int>\n"
@@ -1305,7 +1317,7 @@ def forge_revise(
     feedback: str,
     series_slug: Optional[str] = "hard-country",
 ) -> str:
-    """Revise an existing Proto_book chapter draft on disk using author feedback while enforcing Anglo-Saxon diction and prose linter rules. Use INSTEAD OF manual replace_file_content edits when applying editorial feedback to a scene draft. Do NOT use for: drafting a brand-new beat from scratch (use forge_draft).
+    """Revise an existing chapter draft on disk using author feedback while enforcing Anglo-Saxon diction and prose linter rules. Use INSTEAD OF manual replace_file_content edits when applying editorial feedback to a scene draft. Do NOT use for: drafting a brand-new beat from scratch (use forge_draft).
     Args:
         target: Existing draft path or beat ID.
         feedback: Revision instructions.
@@ -1425,7 +1437,7 @@ def forge_revise(
 
 @mcp.tool()
 def forge_critique(target: str, series_slug: Optional[str] = "hard-country") -> str:
-    """Evaluate a chapter draft or prose excerpt across 4 editorial axes (Pacing, Tension, Voice, Continuity) on a 1-10 rubric. Use INSTEAD OF ad-hoc subjective review when grading scene readiness in Proto_book. Do NOT use for: line-by-line banned word detection (use forge_lint) or mutating the draft (use forge_revise).
+    """Evaluate a chapter draft or prose excerpt across 4 editorial axes (Pacing, Tension, Voice, Continuity) on a 1-10 rubric. Use INSTEAD OF ad-hoc subjective review when grading scene readiness in StoryForge. Do NOT use for: line-by-line banned word detection (use forge_lint) or mutating the draft (use forge_revise).
     Args:
         target: Draft file path, beat ID, or raw prose text.
         series_slug: Series slug (default: 'hard-country').
@@ -1465,7 +1477,7 @@ def forge_critique(target: str, series_slug: Optional[str] = "hard-country") -> 
 
         # Attempt LLM Critique
         system_instruction = (
-            "You are the senior editorial critic for the Proto_book narrative engine. "
+            "You are the senior editorial critic for the StoryForge narrative engine. "
             "Score the prose along 4 axes (1-10 each): Pacing, Tension, Voice, and Continuity. "
             "Provide concise diagnostic rationale for each."
         )
@@ -1530,7 +1542,7 @@ def forge_critique(target: str, series_slug: Optional[str] = "hard-country") -> 
 
 @mcp.tool()
 def forge_describe(text: str, channels: Optional[str] = None) -> str:
-    """Decompose a scene concept or excerpt into concrete Anglo-Saxon sensory palettes (acoustic, tactile, olfactory, visual, metaphor). Use INSTEAD OF generic freehand description brainstorming when grounding setting details in Proto_book. Do NOT use for: full scene drafting (use forge_draft) or prose linting (use forge_lint).
+    """Decompose a scene concept or excerpt into concrete Anglo-Saxon sensory palettes (acoustic, tactile, olfactory, visual, metaphor). Use INSTEAD OF generic freehand description brainstorming when grounding setting details in StoryForge. Do NOT use for: full scene drafting (use forge_draft) or prose linting (use forge_lint).
     Args:
         text: Scene concept or excerpt.
         channels: Optional comma-separated channels.
@@ -1627,7 +1639,7 @@ def forge_scan_repetitions(
     series_slug: str = "hard-country",
     window: int = 5,
 ) -> str:
-    """Scan draft chapters across a Proto_book series for cross-chapter repeated n-grams, imagery clusters, and dialogue echoes. Use INSTEAD OF manual grep or ad-hoc n-gram scripts when auditing multi-chapter repetition hotspots. Do NOT use for: single-chapter banned word linting (use forge_lint).
+    """Scan draft chapters across a StoryForge series for cross-chapter repeated n-grams, imagery clusters, and dialogue echoes. Use INSTEAD OF manual grep or ad-hoc n-gram scripts when auditing multi-chapter repetition hotspots. Do NOT use for: single-chapter banned word linting (use forge_lint).
     Args:
         series_slug: Series slug (default: 'hard-country').
         window: Chapter comparison window (default: 5).

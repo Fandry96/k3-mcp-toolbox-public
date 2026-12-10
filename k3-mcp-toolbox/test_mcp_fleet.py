@@ -17,11 +17,17 @@ from pathlib import Path
 SERVERS_DIR = Path(__file__).parent / "servers"
 sys.path.insert(0, str(SERVERS_DIR))
 
-# Ensure Proto_book narrative modules are discoverable for k3-forge integration tests
-PROTO_BOOK_DIR = Path(__file__).resolve().parents[2] / "Proto_book"
-if (PROTO_BOOK_DIR / "forge").exists():
-    sys.path.insert(0, str(PROTO_BOOK_DIR))
-    sys.path.insert(0, str(PROTO_BOOK_DIR / "forge"))
+import tempfile
+
+# Ensure optional narrative engine modules are discoverable for k3-forge integration tests
+_PARENT_ROOT = Path(__file__).resolve().parents[2]
+FORGE_DIR = next(
+    (d for d in _PARENT_ROOT.iterdir() if d.is_dir() and (d / "forge" / "beat_engine.py").is_file()),
+    _PARENT_ROOT / "forge_workspace",
+)
+if (FORGE_DIR / "forge").exists():
+    sys.path.insert(0, str(FORGE_DIR))
+    sys.path.insert(0, str(FORGE_DIR / "forge"))
     try:
         import forge
         sys.modules["adk"] = forge
@@ -61,12 +67,27 @@ def test_server_mrl_memory() -> None:
     _home = str(Path.home())
     test("Classify skill key", k3_mrl_memory._classify_key(f"{_home}\\.agent\\skills\\test\\SKILL.md") == "skill")
     test("Classify knowledge key", k3_mrl_memory._classify_key(f"{_home}\\.gemini\\antigravity\\knowledge\\ki_001.md") == "knowledge")
-    test("Classify research key", k3_mrl_memory._classify_key(f"{_home}\\realtor-research\\doc.docx") == "research")
+    test("Classify research key", k3_mrl_memory._classify_key(f"{_home}\\domain-research\\doc.docx") == "research")
     test("Classify brain key", k3_mrl_memory._classify_key(f"{_home}\\.gemini\\antigravity\\brain\\abc\\task.md") == "brain")
-    test("Classify book key", k3_mrl_memory._classify_key(f"{_home}\\Proto_book\\research\\book.md") == "book")
+    test("Classify book key", k3_mrl_memory._classify_key("books:research/book.md") == "book")
 
-    # Stats test
-    stats = k3_mrl_memory.mrl_index_stats()
+    # Stats test (use temporary synthetic index when running in CI without local .pkl)
+    orig_idx_path = k3_mrl_memory.DEFAULT_INDEX_PATH
+    try:
+        if not orig_idx_path.is_file():
+            import pickle, numpy as _np
+            tmp_dir = tempfile.TemporaryDirectory()
+            tmp_pkl = Path(tmp_dir.name) / "mrl_index.pkl"
+            vec = _np.zeros(768, dtype=_np.float32); vec[0] = 1.0
+            with tmp_pkl.open("wb") as fh:
+                pickle.dump({"brain:demo/note.md::main": {"vector": vec, "hash": "h", "snippet": "demo"}}, fh)
+            k3_mrl_memory.DEFAULT_INDEX_PATH = tmp_pkl
+            k3_mrl_memory._INDEX_CACHE = None
+        stats = k3_mrl_memory.mrl_index_stats()
+    finally:
+        if k3_mrl_memory.DEFAULT_INDEX_PATH != orig_idx_path:
+            k3_mrl_memory.DEFAULT_INDEX_PATH = orig_idx_path
+            k3_mrl_memory._INDEX_CACHE = None
     test("mrl_index_stats returns string", isinstance(stats, str) and len(stats) > 50)
     test("Stats contains total vectors", "Total Vectors:" in stats)
     test("Stats contains breakdown", "Corpus Breakdown:" in stats)
@@ -117,11 +138,11 @@ def test_server_doc_intel() -> None:
     test("Degenerate overlap is bounded safely", len(degen_chunks) > 0 and len(degen_chunks) < 50)
 
     # Path resolution test
-    idx_path = k3_doc_intel._resolve_index_path("c:\\test_project")
+    idx_path = k3_doc_intel._resolve_index_path(str(Path(tempfile.gettempdir()) / "test_project"))
     test("Project index path resolves to .agents/doc_index.pkl", idx_path.name == "doc_index.pkl" and idx_path.parent.name == ".agents")
 
     # Ingest listing test
-    list_res = k3_doc_intel.doc_list_ingested("c:\\non_existent_empty_path_xyz")
+    list_res = k3_doc_intel.doc_list_ingested(str(Path(tempfile.gettempdir()) / "non_existent_empty_path_xyz"))
     test("Missing index reports cleanly", "No document index found" in list_res)
 
 
@@ -185,24 +206,31 @@ def test_server_local_llm() -> None:
         isinstance(err_litertlm, str) and err_litertlm.startswith("[VRAM_GUARD_ERROR]"),
     )
 
-    # Model resolution matches cached Gemma 4 26B on disk (Q4_0 or Q4_K_M)
+    # Model resolution matches cached Gemma 4 26B on disk when models exist
     resolved_26b = k3_local_llm._resolve_model_path("gemma-4-26b-a4b")
-    test(
-        "Model resolution matches cached Gemma 4 26B on disk (Q4_0 or Q4_K_M)",
-        resolved_26b is not None and resolved_26b.exists(),
-    )
+    if models:
+        test(
+            "Model resolution matches cached Gemma 4 26B on disk (Q4_0 or Q4_K_M)",
+            resolved_26b is not None and resolved_26b.exists(),
+        )
+    else:
+        test(
+            "Model resolution returns None when offline cache empty",
+            resolved_26b is None,
+        )
 
 
 def test_server_worktree_ops() -> None:
     print("\n=== 5. Testing k3-worktree-ops ===")
     import k3_worktree_ops
 
-    # Resolve repo
-    repo = k3_worktree_ops._resolve_repo(r"c:\K3_Firehose")
+    # Resolve repo (k3-mcp-toolbox-public root works both locally and in CI)
+    _git_root = str(Path(__file__).resolve().parents[1])
+    repo = k3_worktree_ops._resolve_repo(_git_root)
     test("Validates root repo", repo.exists() and (repo / ".git").exists())
 
     # Worktree list
-    wt_list = k3_worktree_ops.worktree_list(r"c:\K3_Firehose")
+    wt_list = k3_worktree_ops.worktree_list(_git_root)
     test("worktree_list returns string", "Active Git Worktrees" in wt_list or "No worktrees" in wt_list)
 
     # Path traversal blocking test
@@ -254,60 +282,84 @@ def test_server_k3_forge() -> None:
         expected_tools.issubset(set(tools.keys())),
     )
 
-    # 4. Status tool execution
-    status_res = k3_forge.forge_status()
-    test(
-        "forge_status returns manuscript report",
-        isinstance(status_res, str)
-        and ("K3 Forge" in status_res or "Status" in status_res)
-        and "hard-country" in status_res,
-    )
+    has_series = k3_forge.BeatEngine is not None and (FORGE_DIR / "series" / "hard-country").is_dir()
+    if has_series:
+        # 4. Status tool execution
+        status_res = k3_forge.forge_status()
+        test(
+            "forge_status returns manuscript report",
+            isinstance(status_res, str)
+            and ("K3 Forge" in status_res or "Status" in status_res)
+            and "hard-country" in status_res,
+        )
 
-    # 5. Deterministic prose lint check (flags dirty prose, slash raw text fallback & glob sanitization)
-    dirty_text = "She felt his eyes darken as he smirked seamlessly and bit his lip."
-    lint_res = k3_forge.forge_lint(dirty_text)
-    slash_prose_res = k3_forge.forge_lint("/This is raw prose that starts with a slash")
-    glob_bracket_res = k3_forge.forge_lint("[unclosed-bracket")
-    test(
-        "forge_lint correctly flags violations on test text",
-        isinstance(lint_res, str)
-        and ("violations" in lint_res.lower() or "deny" in lint_res.lower())
-        and "Prose Quality Lint Report" in slash_prose_res
-        and "Prose Quality Lint Report" in glob_bracket_res,
-    )
+        # 5. Deterministic prose lint check (flags dirty prose, slash raw text fallback & glob sanitization)
+        dirty_text = "She felt his eyes darken as he smirked seamlessly and bit his lip."
+        lint_res = k3_forge.forge_lint(dirty_text)
+        slash_prose_res = k3_forge.forge_lint("/This is raw prose that starts with a slash")
+        glob_bracket_res = k3_forge.forge_lint("[unclosed-bracket")
+        test(
+            "forge_lint correctly flags violations on test text",
+            isinstance(lint_res, str)
+            and ("violations" in lint_res.lower() or "deny" in lint_res.lower())
+            and "Prose Quality Lint Report" in slash_prose_res
+            and "Prose Quality Lint Report" in glob_bracket_res,
+        )
 
-    # 6. Sensory palette decomposition check
-    desc_res = k3_forge.forge_describe(
-        "The cold iron stove rattled against the pine floor.",
-        channels="tactile,acoustic",
-    )
-    test(
-        "forge_describe returns sensory decomposition",
-        isinstance(desc_res, str)
-        and ("tactile" in desc_res.lower() or "acoustic" in desc_res.lower()),
-    )
+        # 6. Sensory palette decomposition check
+        desc_res = k3_forge.forge_describe(
+            "The cold iron stove rattled against the pine floor.",
+            channels="tactile,acoustic",
+        )
+        test(
+            "forge_describe returns sensory decomposition",
+            isinstance(desc_res, str)
+            and ("tactile" in desc_res.lower() or "acoustic" in desc_res.lower()),
+        )
 
-    # 7. Choreograph validation on known beat
-    choreo_res = k3_forge.forge_choreograph("beat_06_no_way_2")
-    test(
-        "forge_choreograph generates micro-beat blocking",
-        isinstance(choreo_res, str)
-        and (
-            "territorial_clash" in choreo_res
-            or "Physical Blocking" in choreo_res
-            or "Step" in choreo_res
-        ),
-    )
+        # 7. Choreograph validation on known beat
+        choreo_res = k3_forge.forge_choreograph("beat_06_no_way_2")
+        test(
+            "forge_choreograph generates micro-beat blocking",
+            isinstance(choreo_res, str)
+            and (
+                "territorial_clash" in choreo_res
+                or "Physical Blocking" in choreo_res
+                or "Step" in choreo_res
+            ),
+        )
 
-    # 8. Repetition scanner execution
-    rep_res = k3_forge.forge_scan_repetitions("hard-country", window=5)
-    test(
-        "forge_scan_repetitions executes and returns report",
-        isinstance(rep_res, str)
-        and ("Repetition Scan" in rep_res or "Status" in rep_res),
-    )
+        # 8. Repetition scanner execution
+        rep_res = k3_forge.forge_scan_repetitions("hard-country", window=5)
+        test(
+            "forge_scan_repetitions executes and returns report",
+            isinstance(rep_res, str)
+            and ("Repetition Scan" in rep_res or "Status" in rep_res),
+        )
 
-    # 9. Path traversal protection on forge_revise (dirty input: relative traversal)
+        # 10. Path traversal protection on forge_lint (dirty input: absolute path outside drafts)
+        res_lint = k3_forge.forge_lint("C:\\Windows\\win.ini")
+        test(
+            "forge_lint blocks absolute path traversal",
+            isinstance(res_lint, str)
+            and ("Error in forge_lint:" in res_lint or "Path traversal rejected" in res_lint),
+        )
+
+        # 11. Clean authorized draft access on forge_lint (clean input)
+        lint_clean_file = k3_forge.forge_lint("beat_06_no_way_2.md")
+        test(
+            "forge_lint cleanly processes authorized draft path",
+            isinstance(lint_clean_file, str) and "Prose Quality Lint Report" in lint_clean_file,
+        )
+
+        # 13. Clean authorized draft access on forge_critique (clean input)
+        crit_clean_file = k3_forge.forge_critique("beat_06_no_way_2.md")
+        test(
+            "forge_critique cleanly processes authorized draft path",
+            isinstance(crit_clean_file, str) and "Editorial Critique Report" in crit_clean_file,
+        )
+
+    # 9. Path traversal protection on forge_revise (works with or without external series corpus)
     res_revise = k3_forge.forge_revise("../../etc/passwd", feedback="test")
     test(
         "forge_revise blocks dirty path traversal",
@@ -315,34 +367,12 @@ def test_server_k3_forge() -> None:
         and ("Error in forge_revise:" in res_revise or "Directory traversal rejected" in res_revise),
     )
 
-    # 10. Path traversal protection on forge_lint (dirty input: absolute path outside drafts)
-    res_lint = k3_forge.forge_lint("C:\\Windows\\win.ini")
-    test(
-        "forge_lint blocks absolute path traversal",
-        isinstance(res_lint, str)
-        and ("Error in forge_lint:" in res_lint or "Path traversal rejected" in res_lint),
-    )
-
-    # 11. Clean authorized draft access on forge_lint (clean input)
-    lint_clean_file = k3_forge.forge_lint("beat_06_no_way_2.md")
-    test(
-        "forge_lint cleanly processes authorized draft path",
-        isinstance(lint_clean_file, str) and "Prose Quality Lint Report" in lint_clean_file,
-    )
-
-    # 12. Path traversal protection on forge_critique (dirty input: relative traversal)
+    # 12. Path traversal protection on forge_critique
     res_critique = k3_forge.forge_critique("../../etc/passwd")
     test(
         "forge_critique blocks dirty path traversal",
         isinstance(res_critique, str)
         and ("Error in forge_critique:" in res_critique or "Directory traversal rejected" in res_critique),
-    )
-
-    # 13. Clean authorized draft access on forge_critique (clean input)
-    crit_clean_file = k3_forge.forge_critique("beat_06_no_way_2.md")
-    test(
-        "forge_critique cleanly processes authorized draft path",
-        isinstance(crit_clean_file, str) and "Editorial Critique Report" in crit_clean_file,
     )
 
 

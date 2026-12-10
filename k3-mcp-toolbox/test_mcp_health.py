@@ -55,7 +55,7 @@ if __name__ == "__main__":
     except ImportError:
         print("❌ Error: tools.simple_mcp_client not found.")
         print(
-            "Make sure you are running this script from the project root (c:\\K3_Firehose)."
+            "Make sure you are running this script from your workspace root."
         )
         sys.exit(1)
 
