@@ -3,6 +3,11 @@ import sys
 import warnings
 from pathlib import Path
 
+if hasattr(sys.stdout, "reconfigure"):
+    sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+if hasattr(sys.stderr, "reconfigure"):
+    sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
 src_path = str(Path(__file__).resolve().parent / "src")
 sys.path[:] = [src_path] + [p for p in sys.path if p != src_path]
 if "antigravity" in sys.modules and not hasattr(sys.modules["antigravity"], "__path__"):
