@@ -3,6 +3,7 @@ __pycache__/
 *.py[cod]
 *.class
 .pytest_cache/
+node_modules/
 
 # Environment and local configs
 .env

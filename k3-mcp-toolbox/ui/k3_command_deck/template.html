@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>K3 Command Deck</title>
+    <style>
+      /* __INLINE_CSS__ */
+    </style>
+  </head>
+  <body>
+    <div id="app" class="deck-shell">
+      <header class="deck-header">
+        <div class="deck-brand">
+          <span class="deck-dot" aria-hidden="true"></span>
+          <div>
+            <h1 class="deck-title">K3 Command Deck</h1>
+            <p id="deck-subtitle" class="deck-subtitle">Waiting for snapshot...</p>
+          </div>
+        </div>
+        <div class="deck-actions">
+          <button id="btn-refresh" type="button" class="btn btn-primary">Refresh</button>
+        </div>
+      </header>
+
+      <nav class="deck-tabs" role="tablist" aria-label="Command Deck Views">
+        <button id="tab-prs" type="button" role="tab" class="tab-btn is-active" data-tab="prs">
+          PR Fleet Radar
+        </button>
+        <button id="tab-stack" type="button" role="tab" class="tab-btn" data-tab="stack">
+          RTX 5080 &amp; Local Stack
+        </button>
+      </nav>
+
+      <div id="status-banner" class="status-banner" hidden></div>
+
+      <main id="panel-prs" class="deck-panel" role="tabpanel">
+        <div id="pr-filters" class="filter-bar"></div>
+        <div id="pr-list" class="pr-list"></div>
+      </main>
+
+      <main id="panel-stack" class="deck-panel" role="tabpanel" hidden>
+        <section id="gpu-section" class="card"></section>
+        <section id="host-section" class="card"></section>
+        <section id="services-section" class="card"></section>
+      </main>
+    </div>
+    <script>
+      /* __INLINE_JS__ */
+    </script>
+  </body>
+</html>
